@@ -96,7 +96,10 @@ async def scrape_by_followers(page, followers_range):
     # Click on the button with the range
     try:
         # look for the button
-        button_selector = f'button:has(span:has-text("{followers_range}"))'
+        button_selector = (
+            f"span:has-text('{followers_range}') >> xpath=preceding-sibling::button"
+        )
+
         button = await page.wait_for_selector(button_selector, timeout=5000)
 
         if button:
@@ -128,7 +131,7 @@ async def scrape_by_followers(page, followers_range):
         # look for loadmore
         try:
             next_button = await page.wait_for_selector(
-                'button:has-text("Load More Experts")', timeout=5000
+                "body > div:nth-child(3) > div > main > div.relative > div > div > section:nth-child(2) > div > div > div:nth-child(2) > div > div.flex.justify-center.pt-4 > div > button"
             )
 
             if next_button:
@@ -152,11 +155,13 @@ async def scrape_by_followers(page, followers_range):
 
 async def main():
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=False)
+        browser = await p.chromium.launch(headless=True, args=["--start-maximized"])
         page = await browser.new_page()
 
         await page.goto(
-            "https://featured.com/experts/marketing", wait_until="networkidle"
+            "https://featured.com/experts/marketing",
+            wait_until="networkidle",
+            timeout=60000,
         )
 
         # Create data directory if it doesn't exist
@@ -164,7 +169,7 @@ async def main():
 
         all_data = {}
 
-        for followers_range in FOLLOWERS_RANGE:
+        for followers_range in FOLLOWERS_RANGE[:1]:
             experts = await scrape_by_followers(page, followers_range)
             all_data[followers_range] = experts
 
@@ -177,6 +182,10 @@ async def main():
             )
             with open(f"experts_data/{filename}.json", "w", encoding="utf-8") as f:
                 json.dump(experts, f, indent=2, ensure_ascii=False)
+
+        # Save combined file
+        with open("experts_data/all_experts_combined.json", "w", encoding="utf-8") as f:
+            json.dump(all_data, f, indent=2, ensure_ascii=False)
 
         total_experts = sum(len(experts) for experts in all_data.values())
         print(f"\nScraping complete! Total experts across all ranges: {total_experts}")
