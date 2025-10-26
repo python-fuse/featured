@@ -7,11 +7,12 @@ import json
 DELAY_BEFORE_NEXT = 10
 
 FOLLOWERS_RANGE = [
-    "5000+ connections",
-    "2501-5000 connections",
-    "1001-2500 connections",
-    "501-1000 connections",
-    "101-500 connections",
+    # "5000+ connections",
+    # "2501-5000 connections",
+    # "1001-2500 connections",
+    # 501-1000 connections",
+    # "101-500 connections",
+    "0-100 connections"
 ]
 
 
@@ -25,44 +26,59 @@ async def scrape_cards(page, followers):
 
     for card in cards:
         try:
-            # Get name
-            name_element = await card.query_selector(
-                "h3.font-medium.text-lg.capitalize"
+            # Get all card data with single evaluate
+            card_data = await card.evaluate(
+                """
+                (element) => {
+                    try {
+                        // Get name
+                        const nameEl = element.querySelector('h3.font-medium.text-lg.capitalize');
+                        const name = nameEl ? nameEl.textContent.trim() : 'N/A';
+                        
+                        // Get title/role
+                        const titleEl = element.querySelector('p.text-gray-600');
+                        const title = titleEl ? titleEl.textContent.trim() : 'N/A';
+                        
+                        // Get company
+                        const companyEl = element.querySelector('p.text-sm.text-violet.mb-2');
+                        const company = companyEl ? companyEl.textContent.trim() : 'N/A';
+                        
+                        // Get profile image
+                        const imgEl = element.querySelector('img');
+                        const imgSrc = imgEl ? imgEl.src : 'N/A';
+                        
+                        // Get skills/tags
+                        const skillEls = element.querySelectorAll('.px-2.py-1.bg-white-smoke.text-violet.rounded-full.text-xs');
+                        const skills = Array.from(skillEls).map(el => el.textContent.trim()).filter(text => text);
+                        
+                        // Get profile link
+                        const profileLinkEl = element.querySelector('a[href*="/p/"]');
+                        let profileLink = profileLinkEl ? profileLinkEl.href : 'N/A';
+                        if (profileLink !== 'N/A' && !profileLink.startsWith('http')) {
+                            profileLink = 'https://featured.com' + profileLink;
+                        }
+                        
+                        return {
+                            name,
+                            title,
+                            company,
+                            imgSrc,
+                            skills,
+                            profileLink
+                        };
+                    } catch (error) {
+                        return { error: error.message };
+                    }
+                }
+            """
             )
-            name = await name_element.text_content() if name_element else "N/A"
 
-            # Get title/role
-            title_element = await card.query_selector("p.text-gray-600")
-            title = await title_element.text_content() if title_element else "N/A"
+            # if card_data.error:
+            #     print(f"Error in card evaluation: {card_data.error}")
+            #     continue
 
-            # Get company
-            company_element = await card.query_selector("p.text-sm.text-violet.mb-2")
-            company = await company_element.text_content() if company_element else "N/A"
-
-            # Get profile image
-            img_element = await card.query_selector("img")
-            img_src = await img_element.get_attribute("src") if img_element else "N/A"
-
-            # Get skills/tags
-            skill_elements = await card.query_selector_all(
-                ".px-2.py-1.bg-white-smoke.text-violet.rounded-full.text-xs"
-            )
-            skills = []
-            for skill in skill_elements:
-                skill_text = await skill.text_content()
-                if skill_text:
-                    skills.append(skill_text.strip())
-
-            # Get profile link
-            profile_link_element = await card.query_selector('a[href*="/p/"]')
-            profile_link = (
-                await profile_link_element.get_attribute("href")
-                if profile_link_element
-                else "N/A"
-            )
-            if profile_link != "N/A" and not profile_link.startswith("http"):
-                profile_link = f"https://featured.com{profile_link}"
-
+            # Process the data
+            name = card_data["name"]
             expert_data = {
                 "first_name": name.split(" ")[0] if name != "N/A" else "N/A",
                 "last": (
@@ -70,18 +86,17 @@ async def scrape_cards(page, followers):
                     if name != "N/A" and len(name.split(" ")) > 1
                     else "N/A"
                 ),
-                "full_name": name.strip(),
-                "title": title.strip(),
-                "company": company.strip(),
-                "image_url": img_src,
-                "skills": skills,
-                "profile_url": profile_link,
+                "full_name": name,
+                "title": card_data["title"],
+                "company": card_data["company"],
+                "image_url": card_data["imgSrc"],
+                "skills": card_data["skills"],
+                "profile_url": card_data["profileLink"],
                 "followers_range": followers,
             }
 
             experts_data.append(expert_data)
-            print(f"Scraped: {name.strip()} - {title.strip()}")
-
+            print(f"Scraped: {name} - {card_data['title']}")
         except Exception as e:
             print(f"Error scraping card: {e}")
             continue
@@ -167,11 +182,11 @@ async def main():
         # Create data directory if it doesn't exist
         os.makedirs("experts_data", exist_ok=True)
 
-        all_data = {}
+        # all_data = {}
 
-        for followers_range in FOLLOWERS_RANGE[:1]:
+        for followers_range in FOLLOWERS_RANGE:
             experts = await scrape_by_followers(page, followers_range)
-            all_data[followers_range] = experts
+            # all_data[followers_range] = experts
 
             # save individual file for this range
             filename = (
@@ -184,11 +199,11 @@ async def main():
                 json.dump(experts, f, indent=2, ensure_ascii=False)
 
         # Save combined file
-        with open("experts_data/all_experts_combined.json", "w", encoding="utf-8") as f:
-            json.dump(all_data, f, indent=2, ensure_ascii=False)
+        # with open("experts_data/all_experts_combined.json", "w", encoding="utf-8") as f:
+        #   json.dump(all_data, f, indent=2, ensure_ascii=False)
 
-        total_experts = sum(len(experts) for experts in all_data.values())
-        print(f"\nScraping complete! Total experts across all ranges: {total_experts}")
+        # total_experts = sum(len(experts) for experts in all_data.values())
+        # print(f"\nScraping complete! Total experts across all ranges: {total_experts}")
         print("Data saved to experts_data/ directory")
 
         await browser.close()
